@@ -1,0 +1,216 @@
+Script started on 2026-12-18 00:34:26+05:30 [COMMAND="/home/s-p-shaktivell-sunder/.venvs/esp32-mlkem/bin/pio device monitor --port /dev/ttyUSB0 --baud 115200" TERM="xterm-256color" TTY="/dev/pts/2" COLUMNS="67" LINES="23"]
+--- Terminal on /dev/ttyUSB0 | 115200 8-N-1
+--- Available filters and text transformations: debug, default, direct, esp32_exception_decoder, hexlify, log2file, nocontrol, printable, send_on_enter, time
+--- More details at https://bit.ly/pio-monitor-filters
+--- Quit: Ctrl+C | Menu: Ctrl+T | Help: Ctrl+T followed by Ctrl+H
+
+
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+
+configsip: 0, SPIWP:0xee
+
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+
+mode:DIO, clock div:2
+
+load:0x3fff0030,len:6276
+
+load:0x40078000,len:15716
+
+load:0x40080400,len:4
+
+ho 8 tail 4 room 4
+
+load:0x40080404,len:3860
+
+entry 0x40080634
+
+I (31) boot: ESP-IDF 5.4.0 2nd stage bootloader
+
+I (31) boot: compile time Dec 18 2026 00:32:29
+
+I (31) boot: Multicore bootloader
+
+I (32) boot: chip revision: v3.1
+
+I (35) boot.esp32: SPI Speed      : 40MHz
+
+I (39) boot.esp32: SPI Mode       : DIO
+
+I (42) boot.esp32: SPI Flash Size : 4MB
+
+I (46) boot: Enabling RNG early entropy source...
+
+I (51) boot: Partition Table:
+
+I (53) boot: ## Label            Usage          Type ST Offset   Length
+
+I (59) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+
+I (66) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+
+I (72) boot:  2 factory          factory app      00 00 00010000 00100000
+
+I (79) boot: End of partition table
+
+I (82) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0b524h ( 46372) map
+
+I (106) esp_image: segment 1: paddr=0001b54c vaddr=3ff80000 size=0001ch (    28) load
+
+I (106) esp_image: segment 2: paddr=0001b570 vaddr=3ffb0000 size=02360h (  9056) load
+
+I (113) esp_image: segment 3: paddr=0001d8d8 vaddr=40080000 size=02740h ( 10048) load
+
+I (121) esp_image: segment 4: paddr=00020020 vaddr=400d0020 size=1723ch ( 94780) map
+
+I (157) esp_image: segment 5: paddr=00037264 vaddr=40082740 size=0a530h ( 42288) load
+
+I (180) boot: Loaded app from partition at offset 0x10000
+
+I (180) boot: Disabling RNG early entropy source...
+
+I (190) cpu_start: Multicore app
+
+I (199) cpu_start: Pro cpu start user code
+
+I (199) cpu_start: cpu freq: 160000000 Hz
+
+I (199) app_init: Application information:
+
+I (199) app_init: Project name:     esp32_mlkem_sca
+
+I (203) app_init: App version:      phase1-complete-11-g1104fdb-dir
+
+I (209) app_init: Compile time:     Dec 18 2026 00:32:03
+
+I (214) app_init: ELF file SHA256:  e2fb8d05b...
+
+I (219) app_init: ESP-IDF:          5.4.0
+
+I (222) efuse_init: Min chip rev:     v0.0
+
+I (226) efuse_init: Max chip rev:     v3.99
+
+I (230) efuse_init: Chip rev:         v3.1
+
+I (234) heap_init: Initializing. RAM available for dynamic allocation:
+
+I (241) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+
+I (246) heap_init: At 3FFB2C18 len 0002D3E8 (180 KiB): DRAM
+
+I (251) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+
+I (256) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+
+I (262) heap_init: At 4008CC70 len 00013390 (76 KiB): IRAM
+
+I (268) spi_flash: detected chip: generic
+
+I (271) spi_flash: flash io: dio
+
+I (274) main_task: Started on CPU0
+
+I (284) main_task: Calling app_main()
+
+I (284) main_task: Returned from app_main()
+
+I (284) gpio: GPIO[18]| InputEn: 0| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0
+
+I (284) mlkem_test: SCA measurement mode active
+
+I (294) mlkem_test: SCA target operation: ML-KEM-768 decapsulation
+
+I (294) mlkem_test: SCA trigger GPIO: 18
+
+I (304) mlkem_test: SCA requested traces: 10
+
+I (304) mlkem_test: SCA arm delay: 5000 ms
+
+I (304) mlkem_test: SCA inter-trace delay: 250 ms
+
+I (314) mlkem_test: SCA oscilloscope should be armed
+
+I (334) mlkem_test: SCA warm-up decapsulation: PASS
+
+I (5344) mlkem_test: SCA trace 1 decapsulation return: 0
+
+I (5344) mlkem_test: SCA trace 1 shared-secret comparison: PASS
+
+I (5344) mlkem_test: SCA trace 1 trigger-window duration: 15356 us
+
+I (5614) mlkem_test: SCA trace 2 decapsulation return: 0
+
+I (5614) mlkem_test: SCA trace 2 shared-secret comparison: PASS
+
+I (5614) mlkem_test: SCA trace 2 trigger-window duration: 15419 us
+
+I (5884) mlkem_test: SCA trace 3 decapsulation return: 0
+
+I (5884) mlkem_test: SCA trace 3 shared-secret comparison: PASS
+
+I (5884) mlkem_test: SCA trace 3 trigger-window duration: 15404 us
+
+I (6154) mlkem_test: SCA trace 4 decapsulation return: 0
+
+I (6154) mlkem_test: SCA trace 4 shared-secret comparison: PASS
+
+I (6154) mlkem_test: SCA trace 4 trigger-window duration: 15419 us
+
+I (6424) mlkem_test: SCA trace 5 decapsulation return: 0
+
+I (6424) mlkem_test: SCA trace 5 shared-secret comparison: PASS
+
+I (6424) mlkem_test: SCA trace 5 trigger-window duration: 15404 us
+
+I (6694) mlkem_test: SCA trace 6 decapsulation return: 0
+
+I (6694) mlkem_test: SCA trace 6 shared-secret comparison: PASS
+
+I (6694) mlkem_test: SCA trace 6 trigger-window duration: 15419 us
+
+I (6964) mlkem_test: SCA trace 7 decapsulation return: 0
+
+I (6964) mlkem_test: SCA trace 7 shared-secret comparison: PASS
+
+I (6964) mlkem_test: SCA trace 7 trigger-window duration: 15404 us
+
+I (7234) mlkem_test: SCA trace 8 decapsulation return: 0
+
+I (7234) mlkem_test: SCA trace 8 shared-secret comparison: PASS
+
+I (7234) mlkem_test: SCA trace 8 trigger-window duration: 15419 us
+
+I (7504) mlkem_test: SCA trace 9 decapsulation return: 0
+
+I (7504) mlkem_test: SCA trace 9 shared-secret comparison: PASS
+
+I (7504) mlkem_test: SCA trace 9 trigger-window duration: 15404 us
+
+I (7774) mlkem_test: SCA trace 10 decapsulation return: 0
+
+I (7774) mlkem_test: SCA trace 10 shared-secret comparison: PASS
+
+I (7774) mlkem_test: SCA trace 10 trigger-window duration: 15419 us
+
+I (7784) mlkem_test: SCA total requested traces: 10
+
+I (7784) mlkem_test: SCA successful traces: 10
+
+I (7794) mlkem_test: SCA failed traces: 0
+
+I (7794) mlkem_test: SCA minimum trigger-window duration: 15356 us
+
+I (7804) mlkem_test: SCA maximum trigger-window duration: 15419 us
+
+I (7804) mlkem_test: SCA average trigger-window duration: 15406 us
+
+I (7814) mlkem_test: SCA measurement task stack size: 32768 bytes
+
+I (7814) mlkem_test: SCA measurement task minimum free stack: 28668 bytes
+
+I (7824) mlkem_test: SCA overall measurement result: PASS
+
+
+Script done on 2026-12-18 00:34:50+05:30 [COMMAND_EXIT_CODE="0"]
