@@ -7,4 +7,12 @@ idf_component_register(
     SRCS ${app_sources}
     REQUIRES
         mlkem_native
+        platform_rng
+        esp_driver_gpio
+        esp_hw_support
+        esp_system
+        esp_timer
+        freertos
+        log
+        spi_flash
 )
