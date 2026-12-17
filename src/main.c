@@ -5,13 +5,21 @@
 #include "esp_flash.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "platform_rng.h"
 
 #define TAG "phase1"
 #define GPIO_OUTPUT_PIN GPIO_NUM_18
 #define GPIO_TOGGLE_INTERVAL_MS 1000
+#define RNG_SMOKE_TASK_STACK_SIZE 8192
+#define RNG_SMOKE_TASK_PRIORITY 5
+#define RNG_SMOKE_32_BYTES 32
+#define RNG_SMOKE_64_BYTES 64
+
+extern int randombytes(uint8_t *out, size_t outlen);
 
 static const char *chip_model_name(esp_chip_model_t model)
 {
@@ -36,11 +44,142 @@ static esp_err_t set_gpio_state(uint32_t level)
     return ESP_OK;
 }
 
+static void rng_smoke_task(void *argument)
+{
+    uint8_t direct_32[RNG_SMOKE_32_BYTES];
+    uint8_t direct_64[RNG_SMOKE_64_BYTES];
+    uint8_t callback_32[RNG_SMOKE_32_BYTES];
+    uint8_t callback_64[RNG_SMOKE_64_BYTES];
+    uint32_t free_heap_before;
+    uint32_t free_heap_after_init;
+    uint32_t minimum_free_heap;
+    UBaseType_t stack_min_free_bytes;
+    int64_t init_start_us;
+    int64_t init_end_us;
+    int64_t direct_32_start_us = 0;
+    int64_t direct_32_end_us = 0;
+    int64_t direct_64_start_us = 0;
+    int64_t direct_64_end_us = 0;
+    int ret;
+    bool passed = true;
+
+    (void)argument;
+
+    free_heap_before = esp_get_free_heap_size();
+
+    init_start_us = esp_timer_get_time();
+    ret = platform_rng_init();
+    init_end_us = esp_timer_get_time();
+    if (ret != 0) {
+        ESP_LOGE(TAG, "RNG smoke test: init failed with %d", ret);
+        passed = false;
+    }
+
+    free_heap_after_init = esp_get_free_heap_size();
+
+    if (passed) {
+        direct_32_start_us = esp_timer_get_time();
+        ret = platform_rng_get_bytes(direct_32, sizeof(direct_32));
+        direct_32_end_us = esp_timer_get_time();
+        if (ret != 0) {
+            ESP_LOGE(TAG,
+                     "RNG smoke test: 32-byte generation failed with %d",
+                     ret);
+            passed = false;
+        }
+    }
+
+    if (passed) {
+        direct_64_start_us = esp_timer_get_time();
+        ret = platform_rng_get_bytes(direct_64, sizeof(direct_64));
+        direct_64_end_us = esp_timer_get_time();
+        if (ret != 0) {
+            ESP_LOGE(TAG,
+                     "RNG smoke test: 64-byte generation failed with %d",
+                     ret);
+            passed = false;
+        }
+    }
+
+    if (passed) {
+        ret = randombytes(callback_32, sizeof(callback_32));
+        if (ret != 0) {
+            ESP_LOGE(TAG,
+                     "RNG smoke test: 32-byte callback failed with %d",
+                     ret);
+            passed = false;
+        }
+    }
+
+    if (passed) {
+        ret = randombytes(callback_64, sizeof(callback_64));
+        if (ret != 0) {
+            ESP_LOGE(TAG,
+                     "RNG smoke test: 64-byte callback failed with %d",
+                     ret);
+            passed = false;
+        }
+    }
+
+    minimum_free_heap = esp_get_minimum_free_heap_size();
+    platform_rng_deinit();
+
+    ESP_LOGI(TAG,
+             "RNG free heap before init: %" PRIu32 " bytes",
+             free_heap_before);
+    ESP_LOGI(TAG,
+             "RNG free heap after init: %" PRIu32 " bytes",
+             free_heap_after_init);
+    ESP_LOGI(TAG,
+             "RNG minimum free heap: %" PRIu32 " bytes",
+             minimum_free_heap);
+    ESP_LOGI(TAG,
+             "RNG CTR-DRBG init time: %" PRId64 " us",
+             init_end_us - init_start_us);
+
+    if (passed) {
+        ESP_LOGI(TAG,
+                 "RNG 32-byte generation time: %" PRId64 " us",
+                 direct_32_end_us - direct_32_start_us);
+        ESP_LOGI(TAG,
+                 "RNG 64-byte generation time: %" PRId64 " us",
+                 direct_64_end_us - direct_64_start_us);
+    }
+
+    stack_min_free_bytes = uxTaskGetStackHighWaterMark(NULL);
+    ESP_LOGI(TAG,
+             "RNG task stack size: %d bytes",
+             RNG_SMOKE_TASK_STACK_SIZE);
+    ESP_LOGI(TAG,
+             "RNG task minimum free stack: %" PRIu32 " bytes",
+             (uint32_t)stack_min_free_bytes);
+
+    if (passed) {
+        ESP_LOGI(TAG, "RNG smoke test: PASS");
+    } else {
+        ESP_LOGE(TAG, "RNG smoke test: FAIL");
+    }
+
+    vTaskDelete(NULL);
+}
+
 void app_main(void)
 {
     esp_chip_info_t chip_info;
     uint32_t flash_size = 0;
     esp_err_t err;
+    BaseType_t rng_task_result;
+
+    rng_task_result = xTaskCreate(
+        rng_smoke_task,
+        "rng_smoke",
+        RNG_SMOKE_TASK_STACK_SIZE,
+        NULL,
+        RNG_SMOKE_TASK_PRIORITY,
+        NULL);
+    if (rng_task_result != pdPASS) {
+        ESP_LOGE(TAG, "Unable to create RNG smoke-test task");
+    }
 
     ESP_LOGI(TAG, "ML-KEM-768 Phase 1 hardware verification firmware starting");
 
