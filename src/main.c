@@ -9,6 +9,7 @@
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mlkem_test.h"
 #include "platform_rng.h"
 
 #define TAG "phase1"
@@ -169,6 +170,12 @@ void app_main(void)
     uint32_t flash_size = 0;
     esp_err_t err;
     BaseType_t rng_task_result;
+    int mlkem_test_result;
+
+    mlkem_test_result = mlkem_test_start();
+    if (mlkem_test_result != 0) {
+        ESP_LOGE(TAG, "Unable to create ML-KEM test task");
+    }
 
     rng_task_result = xTaskCreate(
         rng_smoke_task,
