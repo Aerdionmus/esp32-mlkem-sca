@@ -8,6 +8,7 @@ idf_component_register(
         esp_timer
         freertos
         log
+        mbedtls
 )
 
 target_link_libraries(
