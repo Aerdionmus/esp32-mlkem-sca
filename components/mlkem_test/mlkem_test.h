@@ -8,6 +8,7 @@ extern "C" {
 int mlkem_test_start(void);
 int mlkem_randomized_keygen_test(void);
 int mlkem_randomized_encapsulation_test(void);
+int mlkem_randomized_kem_integration_test(void);
 
 #ifdef __cplusplus
 }

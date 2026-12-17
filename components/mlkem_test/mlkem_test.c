@@ -28,6 +28,10 @@
 #define RANDOMIZED_ENCAP_EXPECTED_REQUESTED_BYTES MLKEM_SYMBYTES
 #define RANDOMIZED_ENCAP_EXPECTED_SUCCESS_CALLBACKS 1U
 #define RANDOMIZED_ENCAP_EXPECTED_FAILURE_CALLBACKS 0U
+#define RANDOMIZED_KEM_INTEGRATION_EXPECTED_CALLBACKS 2U
+#define RANDOMIZED_KEM_INTEGRATION_EXPECTED_REQUESTED_BYTES 96U
+#define RANDOMIZED_KEM_INTEGRATION_EXPECTED_SUCCESS_CALLBACKS 2U
+#define RANDOMIZED_KEM_INTEGRATION_EXPECTED_FAILURE_CALLBACKS 0U
 
 static volatile uint32_t rng_call_count;
 static TaskHandle_t mlkem_test_task_handle;
@@ -820,6 +824,219 @@ int mlkem_randomized_encapsulation_test(void)
              "ML-KEM randomized encapsulation RNG failed callbacks: %" PRIu32,
              randomized_rng_failures);
 
+    mbedtls_platform_zeroize(ciphertext, sizeof(ciphertext));
+    mbedtls_platform_zeroize(encapsulated_ss, sizeof(encapsulated_ss));
+    mbedtls_platform_zeroize(decapsulated_ss, sizeof(decapsulated_ss));
+
+    return passed ? 0 : -1;
+}
+
+int mlkem_randomized_kem_integration_test(void)
+{
+    uint8_t pk[MLKEM768_PUBLICKEYBYTES];
+    uint8_t sk[MLKEM768_SECRETKEYBYTES];
+    uint8_t ciphertext[MLKEM768_CIPHERTEXTBYTES];
+    uint8_t encapsulated_ss[MLKEM768_BYTES];
+    uint8_t decapsulated_ss[MLKEM768_BYTES];
+    uint32_t keygen_heap_before;
+    uint32_t keygen_heap_after;
+    uint32_t encap_heap_before = 0;
+    uint32_t encap_heap_after = 0;
+    uint32_t decap_heap_before = 0;
+    uint32_t decap_heap_after = 0;
+    uint32_t minimum_free_heap;
+    uint32_t randomized_rng_callbacks;
+    uint32_t randomized_rng_requested_bytes;
+    uint32_t randomized_rng_successes;
+    uint32_t randomized_rng_failures;
+    int64_t keygen_start_us;
+    int64_t keygen_end_us;
+    int64_t encap_start_us = 0;
+    int64_t encap_end_us = 0;
+    int64_t decap_start_us = 0;
+    int64_t decap_end_us = 0;
+    int keygen_ret;
+    int encap_ret = 0;
+    int decap_ret = 0;
+    bool passed = true;
+    bool encap_performed = false;
+    bool decap_performed = false;
+
+    keygen_heap_before = esp_get_free_heap_size();
+    begin_randomized_instrumentation(xTaskGetCurrentTaskHandle());
+    keygen_start_us = esp_timer_get_time();
+    keygen_ret = ESP32_MLKEM_NATIVE_MLKEM768_keypair(pk, sk);
+    keygen_end_us = esp_timer_get_time();
+    keygen_heap_after = esp_get_free_heap_size();
+
+    if (keygen_ret == 0) {
+        ESP_LOGI(TAG, "ML-KEM randomized KEM integration keygen: PASS");
+
+        encap_heap_before = esp_get_free_heap_size();
+        encap_performed = true;
+        encap_start_us = esp_timer_get_time();
+        encap_ret = ESP32_MLKEM_NATIVE_MLKEM768_enc(
+            ciphertext,
+            encapsulated_ss,
+            pk);
+        encap_end_us = esp_timer_get_time();
+        encap_heap_after = esp_get_free_heap_size();
+
+        if (encap_ret == 0) {
+            ESP_LOGI(TAG,
+                     "ML-KEM randomized KEM integration encapsulation: PASS");
+
+            decap_heap_before = esp_get_free_heap_size();
+            decap_performed = true;
+            decap_start_us = esp_timer_get_time();
+            decap_ret = ESP32_MLKEM_NATIVE_MLKEM768_dec(
+                decapsulated_ss,
+                ciphertext,
+                sk);
+            decap_end_us = esp_timer_get_time();
+            decap_heap_after = esp_get_free_heap_size();
+
+            if (decap_ret == 0) {
+                ESP_LOGI(TAG,
+                         "ML-KEM randomized KEM integration decapsulation: "
+                         "PASS");
+            } else {
+                ESP_LOGE(TAG,
+                         "ML-KEM randomized KEM integration decapsulation: "
+                         "FAIL, return code %d",
+                         decap_ret);
+                passed = false;
+            }
+        } else {
+            ESP_LOGE(TAG,
+                     "ML-KEM randomized KEM integration encapsulation: "
+                     "FAIL, return code %d",
+                     encap_ret);
+            passed = false;
+        }
+    } else {
+        ESP_LOGE(TAG,
+                 "ML-KEM randomized KEM integration keygen: "
+                 "FAIL, return code %d",
+                 keygen_ret);
+        passed = false;
+    }
+
+    finish_randomized_instrumentation(
+        &randomized_rng_callbacks,
+        &randomized_rng_requested_bytes,
+        &randomized_rng_successes,
+        &randomized_rng_failures);
+    minimum_free_heap = esp_get_minimum_free_heap_size();
+
+    if (keygen_ret == 0 && encap_ret == 0 && decap_ret == 0 &&
+        decap_performed) {
+        if (memcmp(encapsulated_ss,
+                   decapsulated_ss,
+                   MLKEM768_BYTES) == 0) {
+            ESP_LOGI(TAG,
+                     "ML-KEM randomized KEM integration shared-secret "
+                     "comparison: PASS");
+        } else {
+            ESP_LOGE(TAG,
+                     "ML-KEM randomized KEM integration shared-secret "
+                     "comparison: FAIL");
+            passed = false;
+        }
+    } else if (keygen_ret != 0) {
+        ESP_LOGW(TAG,
+                 "ML-KEM randomized KEM integration encapsulation, "
+                 "decapsulation, and shared-secret comparison skipped "
+                 "because key generation failed");
+    } else if (encap_ret != 0) {
+        ESP_LOGW(TAG,
+                 "ML-KEM randomized KEM integration decapsulation and "
+                 "shared-secret comparison skipped because encapsulation "
+                 "failed");
+    } else {
+        ESP_LOGW(TAG,
+                 "ML-KEM randomized KEM integration shared-secret "
+                 "comparison skipped because decapsulation failed");
+    }
+
+    if (randomized_rng_callbacks ==
+            RANDOMIZED_KEM_INTEGRATION_EXPECTED_CALLBACKS &&
+        randomized_rng_requested_bytes ==
+            RANDOMIZED_KEM_INTEGRATION_EXPECTED_REQUESTED_BYTES &&
+        randomized_rng_successes ==
+            RANDOMIZED_KEM_INTEGRATION_EXPECTED_SUCCESS_CALLBACKS &&
+        randomized_rng_failures ==
+            RANDOMIZED_KEM_INTEGRATION_EXPECTED_FAILURE_CALLBACKS) {
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration RNG statistics: PASS");
+    } else {
+        ESP_LOGE(TAG,
+                 "ML-KEM randomized KEM integration RNG statistics: FAIL");
+        passed = false;
+    }
+
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration keygen execution time: "
+             "%" PRId64 " us",
+             keygen_end_us - keygen_start_us);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration keygen free heap before: "
+             "%" PRIu32 " bytes",
+             keygen_heap_before);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration keygen free heap after: "
+             "%" PRIu32 " bytes",
+             keygen_heap_after);
+    if (encap_performed) {
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration encapsulation execution "
+                 "time: %" PRId64 " us",
+                 encap_end_us - encap_start_us);
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration encapsulation free heap "
+                 "before: %" PRIu32 " bytes",
+                 encap_heap_before);
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration encapsulation free heap "
+                 "after: %" PRIu32 " bytes",
+                 encap_heap_after);
+    }
+    if (decap_performed) {
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration decapsulation execution "
+                 "time: %" PRId64 " us",
+                 decap_end_us - decap_start_us);
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration decapsulation free heap "
+                 "before: %" PRIu32 " bytes",
+                 decap_heap_before);
+        ESP_LOGI(TAG,
+                 "ML-KEM randomized KEM integration decapsulation free heap "
+                 "after: %" PRIu32 " bytes",
+                 decap_heap_after);
+    }
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration minimum free heap: %" PRIu32
+             " bytes",
+             minimum_free_heap);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration RNG callback count: %" PRIu32,
+             randomized_rng_callbacks);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration RNG requested bytes: "
+             "%" PRIu32,
+             randomized_rng_requested_bytes);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration RNG successful callbacks: "
+             "%" PRIu32,
+             randomized_rng_successes);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized KEM integration RNG failed callbacks: "
+             "%" PRIu32,
+             randomized_rng_failures);
+
+    mbedtls_platform_zeroize(pk, sizeof(pk));
+    mbedtls_platform_zeroize(sk, sizeof(sk));
     mbedtls_platform_zeroize(ciphertext, sizeof(ciphertext));
     mbedtls_platform_zeroize(encapsulated_ss, sizeof(encapsulated_ss));
     mbedtls_platform_zeroize(decapsulated_ss, sizeof(decapsulated_ss));
