@@ -131,6 +131,15 @@ static void rng_smoke_task(void *argument)
         }
     }
 
+    if (passed) {
+        ret = mlkem_randomized_encapsulation_test();
+        if (ret != 0) {
+            ESP_LOGE(TAG,
+                     "RNG smoke test: randomized ML-KEM encapsulation failed");
+            passed = false;
+        }
+    }
+
     minimum_free_heap = esp_get_minimum_free_heap_size();
     platform_rng_deinit();
 
