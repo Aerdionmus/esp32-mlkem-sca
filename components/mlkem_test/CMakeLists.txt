@@ -6,6 +6,7 @@ idf_component_register(
         platform_rng
         esp_system
         esp_timer
+        esp_driver_gpio
         freertos
         log
         mbedtls

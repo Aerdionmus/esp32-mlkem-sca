@@ -6,8 +6,10 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_err.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/portmacro.h"
 #include "freertos/task.h"
@@ -32,6 +34,25 @@
 #define RANDOMIZED_KEM_INTEGRATION_EXPECTED_REQUESTED_BYTES 96U
 #define RANDOMIZED_KEM_INTEGRATION_EXPECTED_SUCCESS_CALLBACKS 2U
 #define RANDOMIZED_KEM_INTEGRATION_EXPECTED_FAILURE_CALLBACKS 0U
+#ifndef SCA_MEASUREMENT_MODE
+#define SCA_MEASUREMENT_MODE 0
+#endif
+#ifndef SCA_TRACE_COUNT
+#define SCA_TRACE_COUNT 10U
+#endif
+#if SCA_TRACE_COUNT < 1
+#error "SCA_TRACE_COUNT must be at least 1"
+#endif
+#ifndef SCA_ARM_DELAY_MS
+#define SCA_ARM_DELAY_MS 5000U
+#endif
+#ifndef SCA_INTER_TRACE_DELAY_MS
+#define SCA_INTER_TRACE_DELAY_MS 250U
+#endif
+#define SCA_MEASUREMENT_TASK_STACK_SIZE 32768
+#define SCA_MEASUREMENT_TASK_PRIORITY 5
+#define SCA_MEASUREMENT_TASK_CORE 1
+#define SCA_TRIGGER_GPIO GPIO_NUM_18
 
 static volatile uint32_t rng_call_count;
 static TaskHandle_t mlkem_test_task_handle;
@@ -1043,6 +1064,252 @@ int mlkem_randomized_kem_integration_test(void)
 
     return passed ? 0 : -1;
 }
+
+#if SCA_MEASUREMENT_MODE == 1
+static void mlkem_sca_measurement_task(void *argument)
+{
+    uint8_t shared_secret[MLKEM768_BYTES];
+    uint32_t successful_traces = 0;
+    uint32_t failed_traces = 0;
+    uint32_t completed_windows = 0;
+    uint64_t duration_sum_us = 0;
+    int64_t min_duration_us = 0;
+    int64_t max_duration_us = 0;
+    UBaseType_t stack_min_free_bytes;
+    int64_t trigger_start_us;
+    int64_t trigger_end_us;
+    int64_t duration_us;
+    int decap_ret;
+    esp_err_t gpio_err;
+    bool passed = true;
+    bool decap_performed;
+    bool trigger_control_ok;
+    bool comparison_ok;
+
+    (void)argument;
+
+    gpio_config_t gpio_cfg = {
+        .pin_bit_mask = (1ULL << SCA_TRIGGER_GPIO),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+
+    gpio_err = gpio_config(&gpio_cfg);
+    if (gpio_err != ESP_OK) {
+        ESP_LOGE(TAG,
+                 "SCA measurement GPIO configuration failed: %s",
+                 esp_err_to_name(gpio_err));
+        gpio_set_level(SCA_TRIGGER_GPIO, 0);
+        failed_traces = SCA_TRACE_COUNT;
+        passed = false;
+        goto cleanup;
+    }
+
+    gpio_err = gpio_set_level(SCA_TRIGGER_GPIO, 0);
+    if (gpio_err != ESP_OK) {
+        ESP_LOGE(TAG,
+                 "SCA measurement GPIO initial LOW failed: %s",
+                 esp_err_to_name(gpio_err));
+        failed_traces = SCA_TRACE_COUNT;
+        passed = false;
+        goto cleanup;
+    }
+
+    ESP_LOGI(TAG, "SCA measurement mode active");
+    ESP_LOGI(TAG, "SCA target operation: ML-KEM-768 decapsulation");
+    ESP_LOGI(TAG, "SCA trigger GPIO: 18");
+    ESP_LOGI(TAG,
+             "SCA requested traces: %" PRIu32,
+             (uint32_t)SCA_TRACE_COUNT);
+    ESP_LOGI(TAG,
+             "SCA arm delay: %" PRIu32 " ms",
+             (uint32_t)SCA_ARM_DELAY_MS);
+    ESP_LOGI(TAG,
+             "SCA inter-trace delay: %" PRIu32 " ms",
+             (uint32_t)SCA_INTER_TRACE_DELAY_MS);
+    ESP_LOGI(TAG, "SCA oscilloscope should be armed");
+
+    decap_ret = ESP32_MLKEM_NATIVE_MLKEM768_dec(
+        shared_secret,
+        acvp_decap_ct,
+        acvp_decap_sk);
+    if (decap_ret == 0 &&
+        memcmp(shared_secret,
+               acvp_decap_ss,
+               MLKEM768_BYTES) == 0) {
+        ESP_LOGI(TAG, "SCA warm-up decapsulation: PASS");
+    } else {
+        ESP_LOGE(TAG, "SCA warm-up decapsulation: FAIL");
+        passed = false;
+        goto cleanup;
+    }
+    mbedtls_platform_zeroize(shared_secret, sizeof(shared_secret));
+
+    vTaskDelay(pdMS_TO_TICKS(SCA_ARM_DELAY_MS));
+
+    for (uint32_t iteration = 0;
+         iteration < SCA_TRACE_COUNT;
+         iteration++) {
+        mbedtls_platform_zeroize(shared_secret, sizeof(shared_secret));
+        decap_performed = false;
+        trigger_control_ok = true;
+        comparison_ok = false;
+        decap_ret = 0;
+        trigger_start_us = esp_timer_get_time();
+        gpio_err = gpio_set_level(SCA_TRIGGER_GPIO, 1);
+
+        if (gpio_err != ESP_OK) {
+            trigger_control_ok = false;
+            gpio_set_level(SCA_TRIGGER_GPIO, 0);
+            ESP_LOGE(TAG,
+                     "SCA trace %" PRIu32 " GPIO HIGH failed: %s",
+                     iteration + 1,
+                     esp_err_to_name(gpio_err));
+        } else {
+            decap_ret = ESP32_MLKEM_NATIVE_MLKEM768_dec(
+                shared_secret,
+                acvp_decap_ct,
+                acvp_decap_sk);
+            gpio_err = gpio_set_level(SCA_TRIGGER_GPIO, 0);
+            trigger_end_us = esp_timer_get_time();
+            duration_us = trigger_end_us - trigger_start_us;
+
+            if (gpio_err != ESP_OK) {
+                trigger_control_ok = false;
+                gpio_set_level(SCA_TRIGGER_GPIO, 0);
+                ESP_LOGE(TAG,
+                         "SCA trace %" PRIu32 " GPIO LOW failed: %s",
+                         iteration + 1,
+                         esp_err_to_name(gpio_err));
+            }
+
+            decap_performed = true;
+            if (decap_ret == 0) {
+                comparison_ok =
+                    memcmp(shared_secret,
+                           acvp_decap_ss,
+                           MLKEM768_BYTES) == 0;
+            }
+
+            completed_windows++;
+            duration_sum_us += (uint64_t)duration_us;
+            if (completed_windows == 1 ||
+                duration_us < min_duration_us) {
+                min_duration_us = duration_us;
+            }
+            if (completed_windows == 1 ||
+                duration_us > max_duration_us) {
+                max_duration_us = duration_us;
+            }
+        }
+
+        if (decap_performed) {
+            ESP_LOGI(TAG,
+                     "SCA trace %" PRIu32 " decapsulation return: %d",
+                     iteration + 1,
+                     decap_ret);
+        } else {
+            ESP_LOGI(TAG,
+                     "SCA trace %" PRIu32 " decapsulation return: SKIPPED",
+                     iteration + 1);
+        }
+
+        if (decap_performed && decap_ret == 0) {
+            ESP_LOGI(TAG,
+                     "SCA trace %" PRIu32
+                     " shared-secret comparison: %s",
+                     iteration + 1,
+                     comparison_ok ? "PASS" : "FAIL");
+        } else {
+            ESP_LOGI(TAG,
+                     "SCA trace %" PRIu32
+                     " shared-secret comparison: SKIPPED",
+                     iteration + 1);
+        }
+
+        if (decap_performed) {
+            ESP_LOGI(TAG,
+                     "SCA trace %" PRIu32
+                     " trigger-window duration: %" PRId64 " us",
+                     iteration + 1,
+                     duration_us);
+        }
+
+        if (trigger_control_ok &&
+            decap_performed &&
+            decap_ret == 0 &&
+            comparison_ok) {
+            successful_traces++;
+        } else {
+            failed_traces++;
+            passed = false;
+            break;
+        }
+
+        if (iteration + 1 < SCA_TRACE_COUNT) {
+            vTaskDelay(pdMS_TO_TICKS(SCA_INTER_TRACE_DELAY_MS));
+        }
+    }
+
+cleanup:
+    gpio_set_level(SCA_TRIGGER_GPIO, 0);
+    mbedtls_platform_zeroize(shared_secret, sizeof(shared_secret));
+    stack_min_free_bytes = uxTaskGetStackHighWaterMark(NULL);
+
+    ESP_LOGI(TAG,
+             "SCA total requested traces: %" PRIu32,
+             (uint32_t)SCA_TRACE_COUNT);
+    ESP_LOGI(TAG,
+             "SCA successful traces: %" PRIu32,
+             successful_traces);
+    ESP_LOGI(TAG,
+             "SCA failed traces: %" PRIu32,
+             failed_traces);
+    if (completed_windows > 0) {
+        ESP_LOGI(TAG,
+                 "SCA minimum trigger-window duration: %" PRId64 " us",
+                 min_duration_us);
+        ESP_LOGI(TAG,
+                 "SCA maximum trigger-window duration: %" PRId64 " us",
+                 max_duration_us);
+        ESP_LOGI(TAG,
+                 "SCA average trigger-window duration: %" PRIu64 " us",
+                 duration_sum_us / completed_windows);
+    } else {
+        ESP_LOGI(TAG, "SCA trigger-window duration: unavailable");
+    }
+    ESP_LOGI(TAG,
+             "SCA measurement task stack size: %d bytes",
+             SCA_MEASUREMENT_TASK_STACK_SIZE);
+    ESP_LOGI(TAG,
+             "SCA measurement task minimum free stack: %" PRIu32 " bytes",
+             (uint32_t)stack_min_free_bytes);
+
+    if (passed && successful_traces == SCA_TRACE_COUNT) {
+        ESP_LOGI(TAG, "SCA overall measurement result: PASS");
+    } else {
+        ESP_LOGE(TAG, "SCA overall measurement result: FAIL");
+    }
+
+    vTaskDelete(NULL);
+}
+
+int mlkem_sca_measurement_start(void)
+{
+    BaseType_t result = xTaskCreatePinnedToCore(
+        mlkem_sca_measurement_task,
+        "mlkem_sca",
+        SCA_MEASUREMENT_TASK_STACK_SIZE,
+        NULL,
+        SCA_MEASUREMENT_TASK_PRIORITY,
+        NULL,
+        SCA_MEASUREMENT_TASK_CORE);
+
+    return result == pdPASS ? 0 : -1;
+}
+#endif
 
 int mlkem_test_start(void)
 {

@@ -12,6 +12,10 @@
 #include "mlkem_test.h"
 #include "platform_rng.h"
 
+#ifndef SCA_MEASUREMENT_MODE
+#define SCA_MEASUREMENT_MODE 0
+#endif
+
 #define TAG "phase1"
 #define GPIO_OUTPUT_PIN GPIO_NUM_18
 #define GPIO_TOGGLE_INTERVAL_MS 1000
@@ -193,6 +197,14 @@ static void rng_smoke_task(void *argument)
 
 void app_main(void)
 {
+#if SCA_MEASUREMENT_MODE == 1
+    int measurement_result = mlkem_sca_measurement_start();
+
+    if (measurement_result != 0) {
+        ESP_LOGE(TAG, "Unable to create SCA measurement task");
+    }
+    return;
+#else
     esp_chip_info_t chip_info;
     uint32_t flash_size = 0;
     esp_err_t err;
@@ -269,4 +281,5 @@ void app_main(void)
             return;
         }
     }
+#endif
 }
