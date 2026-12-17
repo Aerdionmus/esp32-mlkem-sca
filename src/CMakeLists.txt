@@ -7,6 +7,7 @@ idf_component_register(
     SRCS ${app_sources}
     REQUIRES
         mlkem_native
+        mlkem_test
         platform_rng
         esp_driver_gpio
         esp_hw_support

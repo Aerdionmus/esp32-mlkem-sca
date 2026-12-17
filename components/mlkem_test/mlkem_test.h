@@ -1,0 +1,14 @@
+#ifndef MLKEM_TEST_H
+#define MLKEM_TEST_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int mlkem_test_start(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1,0 +1,159 @@
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:6276
+load:0x40078000,len:15716
+load:0x40080400,len:4
+ho 8 tail 4 room 4
+load:0x40080404,len:3860
+entry 0x40080634
+I (31) boot: ESP-IDF 5.4.0 2nd stage bootloader
+I (31) boot: compile time Dec 17 2026 21:48:02
+I (31) boot: Multicore bootloader
+I (32) boot: chip revision: v3.1
+I (35) boot.esp32: SPI Speed      : 40MHz
+I (39) boot.esp32: SPI Mode       : DIO
+I (42) boot.esp32: SPI Flash Size : 4MB
+I (46) boot: Enabling RNG early entropy source...
+I (51) boot: Partition Table:
+I (53) boot: ## Label            Usage          Type ST Offset   Length
+I (59) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (66) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (73) boot:  2 factory          factory app      00 00 00010000 00100000
+I (79) boot: End of partition table
+I (82) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0dd74h ( 56692) map
+I (109) esp_image: segment 1: paddr=0001dd9c vaddr=3ff80000 size=0001ch (    28) load
+I (109) esp_image: segment 2: paddr=0001ddc0 vaddr=3ffb0000 size=02258h (  8792) load
+I (116) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1d568h (120168) map
+I (162) esp_image: segment 4: paddr=0003d590 vaddr=3ffb2258 size=00138h (   312) load
+I (162) esp_image: segment 5: paddr=0003d6d0 vaddr=40080000 size=0cd50h ( 52560) load
+I (192) boot: Loaded app from partition at offset 0x10000
+I (192) boot: Disabling RNG early entropy source...
+I (203) cpu_start: Multicore app
+I (211) cpu_start: Pro cpu start user code
+I (211) cpu_start: cpu freq: 160000000 Hz
+I (211) app_init: Application information:
+I (211) app_init: Project name:     esp32_mlkem_sca
+I (216) app_init: App version:      phase1-complete-dirty
+I (221) app_init: Compile time:     Dec 17 2026 21:47:06
+I (226) app_init: ELF file SHA256:  c2e5b4fa3...
+I (230) app_init: ESP-IDF:          5.4.0
+I (234) efuse_init: Min chip rev:     v0.0
+I (238) efuse_init: Max chip rev:     v3.99
+I (242) efuse_init: Chip rev:         v3.1
+I (246) heap_init: Initializing. RAM available for dynamic allocation:
+I (252) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (257) heap_init: At 3FFB2E58 len 0002D1A8 (180 KiB): DRAM
+I (262) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (268) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (273) heap_init: At 4008CD50 len 000132B0 (76 KiB): IRAM
+I (280) spi_flash: detected chip: generic
+I (282) spi_flash: flash io: dio
+I (286) main_task: Started on CPU0
+I (296) main_task: Calling app_main()
+I (306) mlkem_test: ML-KEM keygen vector: PASS, return code 0
+I (306) mlkem_test: ML-KEM keygen public key expected comparison: PASS
+I (306) mlkem_test: ML-KEM keygen secret key expected comparison: PASS
+I (306) mlkem_test: ML-KEM keygen RNG callback count: PASS (0)
+I (326) mlkem_test: ML-KEM encap vector: PASS, return code 0
+I (326) mlkem_test: ML-KEM encapsulation ciphertext expected comparison: PASS
+I (326) mlkem_test: ML-KEM encapsulation shared secret expected comparison: PASS
+I (336) mlkem_test: ML-KEM encap RNG callback count: PASS (0)
+I (356) mlkem_test: ML-KEM decap vector: PASS, return code 0
+I (356) mlkem_test: ML-KEM decapsulation shared secret expected comparison: PASS
+I (356) mlkem_test: ML-KEM decap RNG callback count: PASS (0)
+I (376) mlkem_test: ML-KEM round-trip keygen: PASS, return code 0
+I (386) mlkem_test: ML-KEM round-trip encap: PASS, return code 0
+I (406) mlkem_test: ML-KEM round-trip decap: PASS, return code 0
+I (406) mlkem_test: ML-KEM round-trip RNG callback count: PASS (0)
+I (406) mlkem_test: ML-KEM round-trip shared-secret comparison: PASS
+I (406) mlkem_test: ML-KEM keygen free heap before: 271580 bytes
+I (416) mlkem_test: ML-KEM keygen free heap after: 271580 bytes
+I (426) mlkem_test: ML-KEM encap free heap before: 271580 bytes
+I (426) mlkem_test: ML-KEM encap free heap after: 271580 bytes
+I (436) mlkem_test: ML-KEM decap free heap before: 271580 bytes
+I (436) mlkem_test: ML-KEM decap free heap after: 271580 bytes
+I (446) mlkem_test: ML-KEM round-trip keygen free heap before: 271580 bytes
+I (446) mlkem_test: ML-KEM round-trip keygen free heap after: 271580 bytes
+I (456) mlkem_test: ML-KEM round-trip encap free heap before: 271580 bytes
+I (466) mlkem_test: ML-KEM round-trip encap free heap after: 271580 bytes
+I (466) mlkem_test: ML-KEM round-trip decap free heap before: 271580 bytes
+I (476) mlkem_test: ML-KEM round-trip decap free heap after: 271580 bytes
+I (486) mlkem_test: ML-KEM minimum free heap: 257192 bytes
+I (486) mlkem_test: ML-KEM task stack size: 32768 bytes
+I (496) mlkem_test: ML-KEM task minimum free stack: 18828 bytes
+I (496) mlkem_test: ML-KEM keygen execution time: 11052 us
+I (506) mlkem_test: ML-KEM encap execution time: 12242 us
+I (506) mlkem_test: ML-KEM decap execution time: 15735 us
+I (516) mlkem_test: ML-KEM round-trip keygen execution time: 10097 us
+I (516) mlkem_test: ML-KEM round-trip encap execution time: 11593 us
+I (526) mlkem_test: ML-KEM round-trip decap execution time: 14333 us
+I (536) mlkem_test: ML-KEM deterministic validation: PASS
+I (536) phase1: RNG free heap before init: 263028 bytes
+I (546) phase1: RNG free heap after init: 262708 bytes
+I (546) phase1: RNG minimum free heap: 257128 bytes
+I (556) phase1: RNG CTR-DRBG init time: 1912 us
+I (556) phase1: RNG 32-byte generation time: 148 us
+I (566) phase1: RNG 64-byte generation time: 141 us
+I (566) phase1: RNG task stack size: 8192 bytes
+I (566) phase1: RNG task minimum free stack: 6104 bytes
+I (576) phase1: RNG smoke test: PASS
+I (576) phase1: ML-KEM-768 Phase 1 hardware verification firmware starting
+I (586) phase1: Chip model: ESP32
+I (586) phase1: Chip revision: 301
+I (586) phase1: CPU cores: 2
+I (596) phase1: Available free heap: 304608 bytes
+I (596) phase1: Minimum free heap: 257128 bytes
+I (606) phase1: Flash capacity: 4194304 bytes
+I (606) gpio: GPIO[18]| InputEn: 1| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0
+I (616) phase1: GPIO18 state: LOW
+I (1616) phase1: GPIO18 state: HIGH
+I (2616) phase1: GPIO18 state: LOW
+I (3616) phase1: GPIO18 state: HIGH
+I (4616) phase1: GPIO18 state: LOW
+I (5616) phase1: GPIO18 state: HIGH
+I (6616) phase1: GPIO18 state: LOW
+I (7616) phase1: GPIO18 state: HIGH
+I (8616) phase1: GPIO18 state: LOW
+I (9616) phase1: GPIO18 state: HIGH
+I (10616) phase1: GPIO18 state: LOW
+I (11616) phase1: GPIO18 state: HIGH
+I (12616) phase1: GPIO18 state: LOW
+I (13616) phase1: GPIO18 state: HIGH
+I (14616) phase1: GPIO18 state: LOW
+I (15616) phase1: GPIO18 state: HIGH
+I (16616) phase1: GPIO18 state: LOW
+I (17616) phase1: GPIO18 state: HIGH
+I (18616) phase1: GPIO18 state: LOW
+I (19616) phase1: GPIO18 state: HIGH
+I (20616) phase1: GPIO18 state: LOW
+I (21616) phase1: GPIO18 state: HIGH
+I (22616) phase1: GPIO18 state: LOW
+I (23616) phase1: GPIO18 state: HIGH
+I (24616) phase1: GPIO18 state: LOW
+I (25616) phase1: GPIO18 state: HIGH
+I (26616) phase1: GPIO18 state: LOW
+I (27616) phase1: GPIO18 state: HIGH
+I (28616) phase1: GPIO18 state: LOW
+I (29616) phase1: GPIO18 state: HIGH
+I (30616) phase1: GPIO18 state: LOW
+I (31616) phase1: GPIO18 state: HIGH
+I (32616) phase1: GPIO18 state: LOW
+I (33616) phase1: GPIO18 state: HIGH
+I (34616) phase1: GPIO18 state: LOW
+I (35616) phase1: GPIO18 state: HIGH
+I (36616) phase1: GPIO18 state: LOW
+I (37616) phase1: GPIO18 state: HIGH
+I (38616) phase1: GPIO18 state: LOW
+I (39616) phase1: GPIO18 state: HIGH
+I (40616) phase1: GPIO18 state: LOW
+I (41616) phase1: GPIO18 state: HIGH
+I (42616) phase1: GPIO18 state: LOW
+I (43616) phase1: GPIO18 state: HIGH
+I (44616) phase1: GPIO18 state: LOW
+I (45616) phase1: GPIO18 state: HIGH
+
+Script done on 2026-12-17 21:51:37+05:30 [COMMAND_EXIT_CODE="0"]
