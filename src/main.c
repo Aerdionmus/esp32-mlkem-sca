@@ -15,7 +15,7 @@
 #define TAG "phase1"
 #define GPIO_OUTPUT_PIN GPIO_NUM_18
 #define GPIO_TOGGLE_INTERVAL_MS 1000
-#define RNG_SMOKE_TASK_STACK_SIZE 8192
+#define RNG_OWNER_TASK_STACK_SIZE 32768
 #define RNG_SMOKE_TASK_PRIORITY 5
 #define RNG_SMOKE_32_BYTES 32
 #define RNG_SMOKE_64_BYTES 64
@@ -122,6 +122,15 @@ static void rng_smoke_task(void *argument)
         }
     }
 
+    if (passed) {
+        ret = mlkem_randomized_keygen_test();
+        if (ret != 0) {
+            ESP_LOGE(TAG,
+                     "RNG smoke test: randomized ML-KEM keygen failed");
+            passed = false;
+        }
+    }
+
     minimum_free_heap = esp_get_minimum_free_heap_size();
     platform_rng_deinit();
 
@@ -149,10 +158,10 @@ static void rng_smoke_task(void *argument)
 
     stack_min_free_bytes = uxTaskGetStackHighWaterMark(NULL);
     ESP_LOGI(TAG,
-             "RNG task stack size: %d bytes",
-             RNG_SMOKE_TASK_STACK_SIZE);
+             "RNG owner task stack size: %d bytes",
+             RNG_OWNER_TASK_STACK_SIZE);
     ESP_LOGI(TAG,
-             "RNG task minimum free stack: %" PRIu32 " bytes",
+             "RNG owner task minimum free stack: %" PRIu32 " bytes",
              (uint32_t)stack_min_free_bytes);
 
     if (passed) {
@@ -180,7 +189,7 @@ void app_main(void)
     rng_task_result = xTaskCreate(
         rng_smoke_task,
         "rng_smoke",
-        RNG_SMOKE_TASK_STACK_SIZE,
+        RNG_OWNER_TASK_STACK_SIZE,
         NULL,
         RNG_SMOKE_TASK_PRIORITY,
         NULL);

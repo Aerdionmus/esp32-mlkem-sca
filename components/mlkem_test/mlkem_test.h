@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 int mlkem_test_start(void);
+int mlkem_randomized_keygen_test(void);
 
 #ifdef __cplusplus
 }

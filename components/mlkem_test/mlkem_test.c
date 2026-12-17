@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/portmacro.h"
 #include "freertos/task.h"
+#include "mbedtls/platform_util.h"
 #include "mlkem_native.h"
 #include "platform_rng.h"
 
@@ -19,40 +20,94 @@
 #define TAG "mlkem_test"
 #define MLKEM_TEST_TASK_STACK_SIZE 32768
 #define MLKEM_TEST_TASK_PRIORITY 5
+#define RANDOMIZED_KEYGEN_EXPECTED_CALLBACKS 2U
+#define RANDOMIZED_KEYGEN_EXPECTED_REQUESTED_BYTES 128U
+#define RANDOMIZED_KEYGEN_EXPECTED_SUCCESS_CALLBACKS 2U
+#define RANDOMIZED_KEYGEN_EXPECTED_FAILURE_CALLBACKS 0U
 
 static volatile uint32_t rng_call_count;
 static TaskHandle_t mlkem_test_task_handle;
-static portMUX_TYPE mlkem_test_task_handle_mux =
+static TaskHandle_t randomized_mlkem_task_handle;
+static uint32_t randomized_rng_call_count;
+static uint32_t randomized_rng_requested_bytes;
+static uint32_t randomized_rng_success_count;
+static uint32_t randomized_rng_failure_count;
+static portMUX_TYPE mlkem_test_instrumentation_mux =
     portMUX_INITIALIZER_UNLOCKED;
 
 int __real_randombytes(uint8_t *out, size_t outlen);
 
 static void set_mlkem_test_task_handle(TaskHandle_t handle)
 {
-    portENTER_CRITICAL(&mlkem_test_task_handle_mux);
+    portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
     mlkem_test_task_handle = handle;
-    portEXIT_CRITICAL(&mlkem_test_task_handle_mux);
+    portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
 }
 
-static TaskHandle_t get_mlkem_test_task_handle(void)
+static void begin_randomized_instrumentation(TaskHandle_t handle)
 {
-    TaskHandle_t handle;
+    portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
+    randomized_mlkem_task_handle = handle;
+    randomized_rng_call_count = 0;
+    randomized_rng_requested_bytes = 0;
+    randomized_rng_success_count = 0;
+    randomized_rng_failure_count = 0;
+    portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
+}
 
-    portENTER_CRITICAL(&mlkem_test_task_handle_mux);
-    handle = mlkem_test_task_handle;
-    portEXIT_CRITICAL(&mlkem_test_task_handle_mux);
-
-    return handle;
+static void finish_randomized_instrumentation(
+    uint32_t *call_count,
+    uint32_t *requested_bytes,
+    uint32_t *success_count,
+    uint32_t *failure_count)
+{
+    portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
+    *call_count = randomized_rng_call_count;
+    *requested_bytes = randomized_rng_requested_bytes;
+    *success_count = randomized_rng_success_count;
+    *failure_count = randomized_rng_failure_count;
+    randomized_mlkem_task_handle = NULL;
+    portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
 }
 
 int __wrap_randombytes(uint8_t *out, size_t outlen)
 {
-    TaskHandle_t test_task_handle = get_mlkem_test_task_handle();
+    TaskHandle_t current_task_handle = xTaskGetCurrentTaskHandle();
+    TaskHandle_t test_task_handle;
+    TaskHandle_t randomized_task_handle;
+    int ret;
+
+    portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
+    test_task_handle = mlkem_test_task_handle;
+    randomized_task_handle = randomized_mlkem_task_handle;
+    portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
 
     if (test_task_handle != NULL &&
-        xTaskGetCurrentTaskHandle() == test_task_handle) {
+        current_task_handle == test_task_handle) {
+        portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
         rng_call_count++;
+        portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
         return PLATFORM_RNG_ERR_NOT_INITIALIZED;
+    }
+
+    if (randomized_task_handle != NULL &&
+        current_task_handle == randomized_task_handle) {
+        portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
+        randomized_rng_call_count++;
+        randomized_rng_requested_bytes += (uint32_t)outlen;
+        portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
+
+        ret = __real_randombytes(out, outlen);
+
+        portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
+        if (ret == 0) {
+            randomized_rng_success_count++;
+        } else {
+            randomized_rng_failure_count++;
+        }
+        portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
+
+        return ret;
     }
 
     return __real_randombytes(out, outlen);
@@ -60,12 +115,20 @@ int __wrap_randombytes(uint8_t *out, size_t outlen)
 
 static void reset_rng_call_count(void)
 {
+    portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
     rng_call_count = 0;
+    portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
 }
 
 static uint32_t get_rng_call_count(void)
 {
-    return rng_call_count;
+    uint32_t count;
+
+    portENTER_CRITICAL(&mlkem_test_instrumentation_mux);
+    count = rng_call_count;
+    portEXIT_CRITICAL(&mlkem_test_instrumentation_mux);
+
+    return count;
 }
 
 static bool compare_vector(
@@ -457,6 +520,153 @@ cleanup:
 
     set_mlkem_test_task_handle(NULL);
     vTaskDelete(NULL);
+}
+
+int mlkem_randomized_keygen_test(void)
+{
+    uint8_t pk1[MLKEM768_PUBLICKEYBYTES];
+    uint8_t sk1[MLKEM768_SECRETKEYBYTES];
+    uint8_t pk2[MLKEM768_PUBLICKEYBYTES];
+    uint8_t sk2[MLKEM768_SECRETKEYBYTES];
+    uint32_t keypair1_heap_before;
+    uint32_t keypair1_heap_after;
+    uint32_t keypair2_heap_before;
+    uint32_t keypair2_heap_after;
+    uint32_t minimum_free_heap;
+    uint32_t randomized_rng_callbacks;
+    uint32_t randomized_rng_requested_bytes;
+    uint32_t randomized_rng_successes;
+    uint32_t randomized_rng_failures;
+    int64_t keypair1_start_us;
+    int64_t keypair1_end_us;
+    int64_t keypair2_start_us;
+    int64_t keypair2_end_us;
+    int keypair1_ret;
+    int keypair2_ret;
+    bool passed = true;
+
+    begin_randomized_instrumentation(xTaskGetCurrentTaskHandle());
+
+    keypair1_heap_before = esp_get_free_heap_size();
+    keypair1_start_us = esp_timer_get_time();
+    keypair1_ret = ESP32_MLKEM_NATIVE_MLKEM768_keypair(pk1, sk1);
+    keypair1_end_us = esp_timer_get_time();
+    keypair1_heap_after = esp_get_free_heap_size();
+
+    keypair2_heap_before = esp_get_free_heap_size();
+    keypair2_start_us = esp_timer_get_time();
+    keypair2_ret = ESP32_MLKEM_NATIVE_MLKEM768_keypair(pk2, sk2);
+    keypair2_end_us = esp_timer_get_time();
+    keypair2_heap_after = esp_get_free_heap_size();
+
+    finish_randomized_instrumentation(
+        &randomized_rng_callbacks,
+        &randomized_rng_requested_bytes,
+        &randomized_rng_successes,
+        &randomized_rng_failures);
+    minimum_free_heap = esp_get_minimum_free_heap_size();
+
+    if (keypair1_ret == 0) {
+        ESP_LOGI(TAG, "ML-KEM randomized keypair 1: PASS");
+    } else {
+        ESP_LOGE(TAG,
+                 "ML-KEM randomized keypair 1: FAIL, return code %d",
+                 keypair1_ret);
+        passed = false;
+    }
+
+    if (keypair2_ret == 0) {
+        ESP_LOGI(TAG, "ML-KEM randomized keypair 2: PASS");
+    } else {
+        ESP_LOGE(TAG,
+                 "ML-KEM randomized keypair 2: FAIL, return code %d",
+                 keypair2_ret);
+        passed = false;
+    }
+
+    if (keypair1_ret == 0 && keypair2_ret == 0) {
+        if (memcmp(pk1, pk2, MLKEM768_PUBLICKEYBYTES) != 0) {
+            ESP_LOGI(TAG, "ML-KEM randomized public-key uniqueness: PASS");
+        } else {
+            ESP_LOGE(TAG, "ML-KEM randomized public-key uniqueness: FAIL");
+            passed = false;
+        }
+
+        if (memcmp(sk1, sk2, MLKEM768_SECRETKEYBYTES) != 0) {
+            ESP_LOGI(TAG, "ML-KEM randomized secret-key uniqueness: PASS");
+        } else {
+            ESP_LOGE(TAG, "ML-KEM randomized secret-key uniqueness: FAIL");
+            passed = false;
+        }
+    } else {
+        ESP_LOGW(TAG,
+                 "ML-KEM randomized key uniqueness checks skipped because "
+                 "key generation failed");
+    }
+
+    /*
+     * Pinned mlkem-native v2.1.0 keypair() performs one 64-byte
+     * randombytes callback per keypair. KeyGen PCT is disabled, so there
+     * are no additional callbacks from encapsulation or decapsulation.
+     */
+    if (randomized_rng_callbacks ==
+            RANDOMIZED_KEYGEN_EXPECTED_CALLBACKS &&
+        randomized_rng_requested_bytes ==
+            RANDOMIZED_KEYGEN_EXPECTED_REQUESTED_BYTES &&
+        randomized_rng_successes ==
+            RANDOMIZED_KEYGEN_EXPECTED_SUCCESS_CALLBACKS &&
+        randomized_rng_failures ==
+            RANDOMIZED_KEYGEN_EXPECTED_FAILURE_CALLBACKS) {
+        ESP_LOGI(TAG, "ML-KEM randomized RNG callback statistics: PASS");
+    } else {
+        ESP_LOGE(TAG, "ML-KEM randomized RNG callback statistics: FAIL");
+        passed = false;
+    }
+
+    ESP_LOGI(TAG,
+             "ML-KEM randomized keypair 1 execution time: %" PRId64 " us",
+             keypair1_end_us - keypair1_start_us);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized keypair 1 free heap before: %" PRIu32
+             " bytes",
+             keypair1_heap_before);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized keypair 1 free heap after: %" PRIu32
+             " bytes",
+             keypair1_heap_after);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized keypair 2 execution time: %" PRId64 " us",
+             keypair2_end_us - keypair2_start_us);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized keypair 2 free heap before: %" PRIu32
+             " bytes",
+             keypair2_heap_before);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized keypair 2 free heap after: %" PRIu32
+             " bytes",
+             keypair2_heap_after);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized minimum free heap: %" PRIu32 " bytes",
+             minimum_free_heap);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized RNG callback count: %" PRIu32,
+             randomized_rng_callbacks);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized RNG requested bytes: %" PRIu32,
+             randomized_rng_requested_bytes);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized RNG successful callbacks: %" PRIu32,
+             randomized_rng_successes);
+    ESP_LOGI(TAG,
+             "ML-KEM randomized RNG failed callbacks: %" PRIu32,
+             randomized_rng_failures);
+
+    mbedtls_platform_zeroize(pk1, sizeof(pk1));
+    mbedtls_platform_zeroize(sk1, sizeof(sk1));
+    mbedtls_platform_zeroize(pk2, sizeof(pk2));
+    mbedtls_platform_zeroize(sk2, sizeof(sk2));
+
+    return passed ? 0 : -1;
 }
 
 int mlkem_test_start(void)
