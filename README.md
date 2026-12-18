@@ -2,115 +2,161 @@
 
 ## Project Overview
 
-This repository contains an ESP32 firmware project for developing and validating an ML-KEM-768 implementation for future power side-channel analysis research.
+This repository contains ESP32 firmware for ML-KEM-768 correctness
+validation and controlled decapsulation acquisition preparation.
 
-The project uses PlatformIO with ESP-IDF 5.4.0 and C. The current work is intentionally limited to Phase 1 hardware and firmware verification. The immediate objective is to establish a validated, reproducible ML-KEM-768 implementation on ESP32. The long-term research objective is power side-channel analysis of that implementation.
+The project uses:
 
-No side-channel measurements or instrumentation are part of the current phase.
+- PlatformIO with ESP-IDF 5.4.0.
+- The pinned mlkem-native ML-KEM-768 implementation.
+- ESP-IDF hardware entropy through Mbed TLS CTR-DRBG.
+- A task-owned RNG lifecycle with non-owner request rejection.
+- Deterministic ACVP validation and randomized KEM tests.
+- A separate SCA firmware environment for fixed-input decapsulation
+  acquisition.
 
-## Research Motivation
+The project is an experimental firmware and research platform. It does not
+claim NIST certification, constant-time behavior, side-channel leakage,
+vulnerability, TVLA, CPA, or key recovery.
 
-Post-quantum cryptographic implementations must be assessed not only for correctness but also for their behavior when executed on physical devices. Power side-channel analysis can reveal information about secret-dependent operations through measurements of the device's power consumption.
+## Current Status
 
-This project first establishes a controlled ESP32 development environment and a verified firmware baseline. That baseline is required before ML-KEM-768 integration and any future measurement instrumentation.
+The repository currently provides:
 
-## Project Objectives
+- Stage 3 deterministic ML-KEM-768 ACVP validation.
+- Stage 4 randomized key generation.
+- Stage 5 randomized encapsulation and decapsulation.
+- Stage 6 integrated randomized key generation, encapsulation, and
+  decapsulation.
+- Stage 7 SCA decapsulation acquisition firmware.
+- Task-owned CTR-DRBG RNG protection.
+- A host-side run-metadata capture script.
 
-### Immediate objective
+The normal `esp32dev` environment preserves the validation workflow. The
+`esp32dev_sca` environment starts only the SCA measurement task and bypasses
+the normal validation tasks and periodic GPIO diagnostics.
 
-- Establish a reproducible ESP32 development environment.
-- Verify ESP-IDF firmware compilation, upload, execution, and serial communication.
-- Identify the hardware and report runtime chip, heap, and flash information.
-- Verify GPIO18 output switching and input readback.
-- Provide a stable baseline for later ML-KEM-768 implementation.
+No physical power traces have been captured or analysed as part of the
+current firmware validation.
 
-### Long-term objective
+## Cryptographic and RNG Architecture
 
-- Implement ML-KEM-768 on ESP32.
-- Study power side-channel leakage from the implementation.
-- Develop repeatable measurement and analysis procedures.
+The ML-KEM-768 implementation is supplied by the pinned mlkem-native
+dependency in `components/mlkem_native/`. The repository uses the existing
+NIST FIPS 203 ML-KEM-768 API and preserves the pinned configuration.
 
-The repository does not currently claim ML-KEM-768 implementation, NIST compliance, or side-channel measurement results.
+The `platform_rng` component uses:
 
-## Hardware Requirements
+- ESP-IDF hardware entropy.
+- Mbed TLS CTR-DRBG.
+- AES-256 CTR-DRBG configuration.
+- The existing personalization and reseed interval.
+- The existing `randombytes()` integration.
 
-- ESP32 DevKit-style development board.
-- Verified chip: ESP32-D0WD-V3.
-- USB cable with data capability.
-- USB-to-UART bridge: Silicon Labs CP2102.
-- Serial port available to the host system.
-- GPIO18 available for the verification test.
+The task which successfully initializes the RNG becomes its owner.
+Random-byte requests and deinitialization are accepted only from that task.
 
-The exact board manufacturer and module marking were not independently verified. The board is treated as a generic ESP32 DevKit-style board.
+## SCA Acquisition Firmware
 
-## Software Requirements
+The SCA environment executes fixed-input ML-KEM-768 decapsulation using:
 
-- Ubuntu Linux development environment.
-- Visual Studio Code.
-- PlatformIO IDE extension for VS Code.
-- PlatformIO Core 6.2.0.
-- PlatformIO Espressif32 platform 6.10.0.
-- ESP-IDF 5.4.0.
-- Xtensa ESP32 GCC toolchain 14.2.0+20241119.
-- esptool 4.5.1.
-- Linux kernel support for the Silicon Labs CP2102 bridge.
+- `acvp_decap_sk`
+- `acvp_decap_ct`
+- `acvp_decap_ss`
 
-## Current Development Status
+The task:
 
-Phase 1 hardware and firmware verification is complete:
+- Performs configurable untriggered warm-up decapsulations.
+- Waits for a configurable oscilloscope arming delay.
+- Executes configurable measured decapsulation traces.
+- Drives the configured trigger GPIO HIGH immediately before
+  decapsulation and LOW immediately after the API returns.
+- Records software decapsulation duration with `esp_timer_get_time()`.
+- Verifies each returned shared secret.
+- Zeroizes temporary shared-secret buffers.
 
-- PlatformIO project created.
-- ESP-IDF 5.4.0 configured.
-- Firmware compiled successfully.
-- Firmware uploaded successfully.
-- Firmware executed successfully.
-- Serial communication operated at 115200 baud.
-- ESP32-D0WD-V3 was identified.
-- Heap and flash information were reported.
-- GPIO18 was configured for input and output.
-- GPIO18 HIGH/LOW switching was observed.
-- GPIO input readback returned the expected states.
+The firmware reports a software-measured elapsed interval. It does not
+calculate or claim an oscilloscope-measured electrical pulse width.
 
-The repository is currently at a hardware-verification baseline. ML-KEM-768 and side-channel instrumentation have not been integrated.
+Default SCA parameters:
 
-## Hardware Specifications
-
-| Item | Verified value |
+| Parameter | Default |
 | --- | --- |
-| Board style | Generic ESP32 DevKit-style board |
-| Chip | ESP32-D0WD-V3 |
-| Silicon revision | v3.1 |
-| CPU architecture | Xtensa LX6 |
-| CPU cores | 2 |
-| Runtime CPU frequency | 160 MHz |
-| Maximum supported frequency | 240 MHz |
-| Crystal | 40 MHz |
-| Physical SPI flash | 4 MB |
-| USB-to-UART bridge | Silicon Labs CP2102 |
-| Serial baud rate | 115200 |
-| GPIO test pin | GPIO18 |
+| Warm-up count | 1 |
+| Measured trace count | 10 |
+| Arm delay | 5000 ms |
+| Inter-trace delay | 250 ms |
+| Trigger GPIO | GPIO18 |
+| Task stack | 32768 bytes |
+| Task priority | 5 |
+| Task core affinity | Core 1 |
 
-The 4 MB physical flash capacity is distinct from the 1 MB factory application partition reported by the boot log.
+See [SCA acquisition documentation](docs/sca_acquisition.md) for the
+experimental design, timing methodology, scheduling configuration, build
+procedure, validation procedure, and limitations.
 
-## Firmware Functionality
+## Build Instructions
 
-`app_main()` performs the following operations:
+Build the normal validation firmware:
 
-1. Logs the firmware startup message.
-2. Identifies the chip model, revision, and core count.
-3. Reports available free heap and minimum free heap.
-4. Reports physical flash capacity.
-5. Configures GPIO18 as input/output.
-6. Starts GPIO18 at LOW.
-7. Waits approximately one second.
-8. Sets GPIO18 HIGH and reads the resulting level.
-9. Waits approximately one second.
-10. Sets GPIO18 LOW and reads the resulting level.
-11. Repeats the HIGH/LOW sequence.
+```sh
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev
+```
 
-The complete LOW-HIGH-LOW cycle takes approximately two seconds. This is not a 1 Hz square wave because the state interval is approximately one second and the full cycle is approximately two seconds.
+Build the SCA firmware:
 
-GPIO failures use fail-stop behavior. An output failure in the toggle loop logs an error and returns from `app_main()`.
+```sh
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev_sca
+```
+
+The repository uses PlatformIO environments configured in `platformio.ini`.
+The normal environment remains the validation firmware. The SCA environment
+adds `-DSCA_MEASUREMENT_MODE=1`.
+
+## Upload and Serial Monitoring
+
+Upload the normal validation firmware:
+
+```sh
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev -t upload
+```
+
+Upload the SCA firmware:
+
+```sh
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev_sca -t upload
+```
+
+Monitor the SCA firmware:
+
+```sh
+~/.venvs/esp32-mlkem/bin/pio device monitor -e esp32dev_sca
+```
+
+The current project configuration uses `/dev/ttyUSB0`. Update the PlatformIO
+port settings when the host serial device differs.
+
+## Run Metadata Capture
+
+From the repository root:
+
+```sh
+scripts/capture_sca_run_metadata.sh
+```
+
+The script records:
+
+- Timestamp and repository identity.
+- Git branch, HEAD commit, working-tree status, and diff summary.
+- PlatformIO Core and Espressif32 platform versions.
+- Installed packages for both environments.
+- Xtensa GCC compiler version.
+- ESP-IDF framework version.
+- Relevant SDK configuration values.
+- Reproduction commands.
+
+For a dirty working tree, the HEAD commit alone does not fully identify the
+firmware source used for a build.
 
 ## Repository Structure
 
@@ -119,107 +165,57 @@ esp32-mlkem-sca/
 ├── README.md
 ├── platformio.ini
 ├── sdkconfig.esp32dev
-├── CMakeLists.txt
-├── .gitignore
-├── .vscode/
-│   └── extensions.json
+├── sdkconfig.esp32dev_sca
+├── components/
+│   ├── mlkem_native/
+│   ├── mlkem_test/
+│   └── platform_rng/
+├── docs/
+│   ├── development_environment.md
+│   ├── firmware_design.md
+│   ├── hardware.md
+│   ├── test_report.md
+│   └── sca_acquisition.md
+├── scripts/
+│   └── capture_sca_run_metadata.sh
 ├── src/
-│   ├── main.c
-│   └── CMakeLists.txt
-├── include/
-├── lib/
-├── test/
-└── docs/
-    ├── hardware.md
-    ├── firmware_design.md
-    ├── test_report.md
-    └── development_environment.md
+└── logs/
 ```
 
-The PlatformIO build directory (`.pio/`) is generated and ignored by Git.
+## Historical Phase 1 Validation
 
-## Installation and Environment Setup
+The Phase 1 hardware and firmware verification established:
 
-1. Install Visual Studio Code.
-2. Install the PlatformIO IDE extension.
-3. Install PlatformIO Core and ensure its executable environment is available.
-4. Connect the ESP32 board through USB. On the tested Ubuntu environment, the Linux kernel automatically recognised the CP2102 bridge; no separate CP2102 driver installation was required.
-5. Identify the serial device by checking the kernel messages and available USB serial devices, for example with `dmesg | grep -i cp210x` and `ls -l /dev/ttyUSB*`.
-6. Confirm that the serial device is visible, for example as `/dev/ttyUSB0`.
-7. Open the repository in VS Code.
+- ESP32-D0WD-V3 identification.
+- Two CPU cores.
+- 4 MB physical flash.
+- ESP-IDF firmware compilation and upload.
+- Serial communication at 115200 baud.
+- GPIO18 initialization and state switching.
 
-The project uses the ESP-IDF framework through PlatformIO. No external application library or cryptographic dependency is required for Phase 1.
+Historical details remain in:
 
-## Build Instructions
+- [Hardware](docs/hardware.md)
+- [Firmware design](docs/firmware_design.md)
+- [Phase 1 test report](docs/test_report.md)
+- [Development environment](docs/development_environment.md)
 
-From the repository root, run:
-
-```sh
-~/.platformio/penv/bin/pio run -e esp32dev
-```
-
-This builds the `esp32dev` PlatformIO environment using ESP-IDF.
-
-## Firmware Upload Instructions
-
-Connect the board and run:
-
-```sh
-~/.platformio/penv/bin/pio run -e esp32dev -t upload
-```
-
-The current project configuration uses `/dev/ttyUSB0`. On another system, update `upload_port` and `monitor_port` in `platformio.ini` to the applicable serial device.
-
-## Serial Monitoring Instructions
-
-Run:
-
-```sh
-~/.platformio/penv/bin/pio device monitor -e esp32dev
-```
-
-The configured monitor speed is 115200 baud. If the serial device differs from `/dev/ttyUSB0`, update the project configuration or select the applicable port for the monitor.
-
-## GPIO Verification Procedure
-
-1. Build and upload the firmware.
-2. Open the serial monitor at 115200 baud.
-3. Reset or power-cycle the board.
-4. Confirm the startup, chip, heap, and flash messages.
-5. Confirm that GPIO18 starts at LOW.
-6. Observe the serial readback sequence:
-   - `GPIO18 state: HIGH`
-   - `GPIO18 state: LOW`
-7. Confirm that the states alternate approximately once per second.
-8. Confirm that the full LOW-HIGH-LOW sequence takes approximately two seconds.
-
-The firmware uses `GPIO_MODE_INPUT_OUTPUT` so `gpio_get_level()` can verify the configured output state.
-
-## Development Roadmap
-
-1. **Phase 1 — PlatformIO environment and ESP32 verification:** Complete.
-2. **Phase 2 — ML-KEM-768 implementation and integration:** Planned.
-3. **Phase 3 — Cryptographic functional validation:** Planned.
-4. **Phase 4 — Side-channel measurement preparation:** Planned.
-5. **Phase 5 — Final validation and documentation:** Planned.
-
-No side-channel measurement work is included in the current phase.
+The historical Phase 1 work did not include ML-KEM-768 or side-channel
+measurement.
 
 ## Known Limitations
 
-- The project is not yet an ML-KEM-768 implementation.
-- No side-channel measurements have been performed.
-- GPIO state verification uses firmware readback; independent electrical voltage verification with a multimeter has not been recorded.
-- Heap values are observations from a recorded execution and are not guaranteed for every run.
-- The exact board manufacturer and module marking were not independently verified.
-- The serial device name can differ between systems.
+- No physical power trace acquisition or analysis has been performed.
+- The SCA firmware does not establish side-channel leakage or vulnerability.
+- Software timing is an elapsed interval with timer API overhead.
+- The actual electrical GPIO pulse width requires external instrumentation.
+- Core affinity does not guarantee perfect CPU isolation.
+- The current firmware does not claim NIST certification or constant-time
+  behavior.
+- The serial port can differ between host systems.
 
-## Future Work
+## Project Maturity
 
-- Integrate ML-KEM-768 in a controlled, testable manner.
-- Add correctness tests for the cryptographic implementation.
-- Define measurement-trigger and synchronization interfaces.
-- Develop repeatable power trace acquisition procedures.
-- Analyze and report side-channel results.
-
-No NIST compliance claim is made at this stage.
+The repository is a reproducible experimental firmware project with
+validated cryptographic test workflows and an SCA acquisition environment.
+It is not yet a completed side-channel analysis study.

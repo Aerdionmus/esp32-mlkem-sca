@@ -23,8 +23,26 @@
 #define RNG_SMOKE_TASK_PRIORITY 5
 #define RNG_SMOKE_32_BYTES 32
 #define RNG_SMOKE_64_BYTES 64
+#define RNG_NON_OWNER_TEST_TASK_STACK_SIZE 2048
+#define RNG_NON_OWNER_TEST_TIMEOUT_MS 1000U
 
 extern int randombytes(uint8_t *out, size_t outlen);
+
+static void rng_non_owner_test_task(void *argument)
+{
+    uint8_t output[RNG_SMOKE_32_BYTES];
+    int result;
+    uint32_t test_result;
+
+    result = platform_rng_get_bytes(output, sizeof(output));
+    test_result =
+        result == PLATFORM_RNG_ERR_NOT_OWNER ? 1U : 2U;
+    xTaskNotify(
+        (TaskHandle_t)argument,
+        test_result,
+        eSetValueWithOverwrite);
+    vTaskDelete(NULL);
+}
 
 static const char *chip_model_name(esp_chip_model_t model)
 {
@@ -65,11 +83,15 @@ static void rng_smoke_task(void *argument)
     int64_t direct_32_end_us = 0;
     int64_t direct_64_start_us = 0;
     int64_t direct_64_end_us = 0;
+    TaskHandle_t owner_task_handle;
+    BaseType_t non_owner_task_result;
+    uint32_t non_owner_test_result;
     int ret;
     bool passed = true;
 
     (void)argument;
 
+    owner_task_handle = xTaskGetCurrentTaskHandle();
     free_heap_before = esp_get_free_heap_size();
 
     init_start_us = esp_timer_get_time();
@@ -81,6 +103,38 @@ static void rng_smoke_task(void *argument)
     }
 
     free_heap_after_init = esp_get_free_heap_size();
+
+    if (passed) {
+        non_owner_task_result = xTaskCreate(
+            rng_non_owner_test_task,
+            "rng_non_owner",
+            RNG_NON_OWNER_TEST_TASK_STACK_SIZE,
+            (void *)owner_task_handle,
+            RNG_SMOKE_TASK_PRIORITY,
+            NULL);
+        if (non_owner_task_result != pdPASS) {
+            ESP_LOGE(TAG,
+                     "RNG ownership test: unable to create non-owner task");
+            passed = false;
+        } else {
+            non_owner_test_result = ulTaskNotifyTake(
+                pdTRUE,
+                pdMS_TO_TICKS(RNG_NON_OWNER_TEST_TIMEOUT_MS));
+            if (non_owner_test_result == 1U) {
+                ESP_LOGI(TAG,
+                         "RNG ownership test: non-owner request rejected");
+            } else if (non_owner_test_result == 2U) {
+                ESP_LOGE(TAG,
+                         "RNG ownership test: non-owner request unexpected "
+                         "result");
+                passed = false;
+            } else {
+                ESP_LOGE(TAG,
+                         "RNG ownership test: non-owner task timed out");
+                passed = false;
+            }
+        }
+    }
 
     if (passed) {
         direct_32_start_us = esp_timer_get_time();

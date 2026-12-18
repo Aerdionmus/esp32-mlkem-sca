@@ -1,0 +1,95 @@
+
+== Run identity ==
+Timestamp: 2026-12-18T12:00:17+05:30
+Repository: esp32-mlkem-sca
+Branch: review/sca-repeatability-metadata
+HEAD: e86a193e568fe67c0c08fc3f620a39f54a32ec11
+Working tree: DIRTY
+WARNING: HEAD alone does not fully identify the firmware source used for a build.
+
+== Git reproducibility summary ==
+ README.md                              | 324 ++++++++++++++++-----------------
+ components/mlkem_test/mlkem_test.c     | 153 +++++++++++-----
+ components/platform_rng/platform_rng.c |  82 ++++++++-
+ components/platform_rng/platform_rng.h |   7 +
+ src/main.c                             |  54 ++++++
+ 5 files changed, 402 insertions(+), 218 deletions(-)
+Tracked staged changes: none
+Untracked files:
+docs/sca_acquisition.md
+logs/stage7_task1_timing_validation_20261218_105420.log
+logs/stage7_task3_rng_ownership_validation_20261218_113027.log
+logs/stage7_task4_default_validation_20261218_110558.log
+logs/stage7_task4_warmup2_validation_20261218_111325.log
+logs/task6_normal_firmware_validation_20261218_115931.log
+logs/task6_sca_run_metadata_20261218_120017.txt
+scripts/capture_sca_run_metadata.sh
+
+== Toolchain ==
+PlatformIO executable: /home/s-p-shaktivell-sunder/.venvs/esp32-mlkem/bin/pio
+PlatformIO Core, version 6.2.0
+
+PlatformIO package list: esp32dev
+Resolving esp32dev dependencies...
+Platform espressif32 @ 6.10.0 (required: espressif32)
+├── framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b (required: platformio/framework-arduinoespressif32 @ ~3.20017.0)
+├── framework-espidf @ 3.50400.0 (required: platformio/framework-espidf @ ~3.50400.0)
+├── tool-cmake @ 3.16.4 (required: platformio/tool-cmake @ ~3.16.0)
+├── tool-esptoolpy @ 1.40501.0 (required: platformio/tool-esptoolpy @ ~1.40501.0)
+├── tool-mkfatfs @ 2.0.1 (required: platformio/tool-mkfatfs @ ~2.0.0)
+├── tool-mklittlefs @ 1.203.210628 (required: platformio/tool-mklittlefs @ ~1.203.0)
+├── tool-mkspiffs @ 2.230.0 (required: platformio/tool-mkspiffs @ ~2.230.0)
+├── tool-ninja @ 1.7.1 (required: platformio/tool-ninja @ ^1.7.0)
+├── tool-riscv32-esp-elf-gdb @ 12.1.0+20221002 (required: espressif/tool-riscv32-esp-elf-gdb @ ~12.1.0)
+├── tool-xtensa-esp-elf-gdb @ 12.1.0+20221002 (required: espressif/tool-xtensa-esp-elf-gdb @ ~12.1.0)
+├── toolchain-esp32ulp @ 1.23800.240113 (required: platformio/toolchain-esp32ulp @ ~1.23800.0)
+└── toolchain-xtensa-esp-elf @ 14.2.0+20241119 (required: platformio/toolchain-xtensa-esp-elf @ 14.2.0+20241119)
+
+
+PlatformIO package list: esp32dev_sca
+Resolving esp32dev_sca dependencies...
+Platform espressif32 @ 6.10.0 (required: espressif32)
+├── framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b (required: platformio/framework-arduinoespressif32 @ ~3.20017.0)
+├── framework-espidf @ 3.50400.0 (required: platformio/framework-espidf @ ~3.50400.0)
+├── tool-cmake @ 3.16.4 (required: platformio/tool-cmake @ ~3.16.0)
+├── tool-esptoolpy @ 1.40501.0 (required: platformio/tool-esptoolpy @ ~1.40501.0)
+├── tool-mkfatfs @ 2.0.1 (required: platformio/tool-mkfatfs @ ~2.0.0)
+├── tool-mklittlefs @ 1.203.210628 (required: platformio/tool-mklittlefs @ ~1.203.0)
+├── tool-mkspiffs @ 2.230.0 (required: platformio/tool-mkspiffs @ ~2.230.0)
+├── tool-ninja @ 1.7.1 (required: platformio/tool-ninja @ ^1.7.0)
+├── tool-riscv32-esp-elf-gdb @ 12.1.0+20221002 (required: espressif/tool-riscv32-esp-elf-gdb @ ~12.1.0)
+├── tool-xtensa-esp-elf-gdb @ 12.1.0+20221002 (required: espressif/tool-xtensa-esp-elf-gdb @ ~12.1.0)
+├── toolchain-esp32ulp @ 1.23800.240113 (required: platformio/toolchain-esp32ulp @ ~1.23800.0)
+└── toolchain-xtensa-esp-elf @ 14.2.0+20241119 (required: platformio/toolchain-xtensa-esp-elf @ 14.2.0+20241119)
+
+
+Espressif32 platform version: 6.10.0
+xtensa-esp-elf-gcc (crosstool-NG esp-14.2.0_20241119) 14.2.0
+ESP-IDF framework version: 5.4.0
+
+== Build configuration ==
+
+sdkconfig.esp32dev
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=160
+# CONFIG_FREERTOS_SMP is not set
+# CONFIG_FREERTOS_UNICORE is not set
+CONFIG_FREERTOS_HZ=100
+
+sdkconfig.esp32dev_sca
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=160
+# CONFIG_FREERTOS_SMP is not set
+# CONFIG_FREERTOS_UNICORE is not set
+CONFIG_FREERTOS_HZ=100
+
+SCA task core affinity (source):
+62:#define SCA_MEASUREMENT_TASK_CORE 1
+1155:             SCA_MEASUREMENT_TASK_CORE);
+1369:        SCA_MEASUREMENT_TASK_CORE);
+
+== Reproduction commands ==
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev_sca
+~/.venvs/esp32-mlkem/bin/pio run -e esp32dev_sca -t upload
+~/.venvs/esp32-mlkem/bin/pio device monitor -e esp32dev_sca
